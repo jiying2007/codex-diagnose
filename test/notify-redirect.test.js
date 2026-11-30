@@ -110,3 +110,42 @@ test('HTTP success requires an explicit and consistent provider acknowledgment',
     }
   }
 });
+
+
+test('notification responses reuse the bounded reader and reject unstreamable bodies',async()=>{
+  const {readNotifyResponse,MAX_NOTIFY_RESPONSE_BYTES}=require('../src/notify');
+  let cancelled=0,readerCalls=0,textCalls=0;
+  const oversized={
+    status:200,
+    headers:new Headers({'content-length':String(MAX_NOTIFY_RESPONSE_BYTES+1)}),
+    body:{
+      async cancel(){cancelled++;},
+      getReader(){readerCalls++;throw new Error('must not read an oversized response');}
+    }
+  };
+  await assert.rejects(readNotifyResponse(oversized),{code:'ENOTIFYPROTOCOL'});
+  assert.equal(cancelled,1);
+  assert.equal(readerCalls,0);
+
+  await assert.rejects(readNotifyResponse({
+    status:200,
+    headers:new Headers(),
+    text:async()=>{textCalls++;return '{}';}
+  }),{code:'ENOTIFYPROTOCOL'});
+  assert.equal(textCalls,0);
+
+  const body=new ReadableStream({
+    start(controller){
+      controller.enqueue(new Uint8Array(MAX_NOTIFY_RESPONSE_BYTES));
+      controller.enqueue(new Uint8Array(1));
+    },
+    cancel(){cancelled++;}
+  });
+  await assert.rejects(readNotifyResponse({status:200,headers:new Headers(),body}),{code:'ENOTIFYPROTOCOL'});
+  assert.equal(cancelled,2);
+  assert.equal(body.locked,false);
+
+  const exact=await readNotifyResponse(new Response('x'.repeat(MAX_NOTIFY_RESPONSE_BYTES)));
+  assert.equal(exact.length,MAX_NOTIFY_RESPONSE_BYTES);
+  assert.equal(await readNotifyResponse(new Response(null)),'');
+});
