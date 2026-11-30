@@ -32,7 +32,7 @@ async function fixture(t){
 }
 test('native HTTP pipeline response must identify the exact requested pipeline and commit before enumeration',async t=>{
  const {requests,state,run,calls}=await fixture(t);
- for(const pipeline of [{id:10,sha},{id:9},{id:9,sha:'main'},{id:'9e0',sha},{id:9,sha,project_id:8}]){
+ for(const pipeline of [{id:10,sha},{id:9},{id:9,sha:'main'},{id:'9e0',sha},{id:[9],sha},{id:9,sha,project_id:8}]){
   state.pipeline=pipeline;requests.length=0;
   await assert.rejects(run({publish:true}),{code:'EGITLABIDENTITY'});
   assert.deepEqual(requests,[['GET','/api/v4/projects/7/pipelines/9']]);
@@ -41,7 +41,7 @@ test('native HTTP pipeline response must identify the exact requested pipeline a
 });
 test('the complete failed-job set is bound before any trace, artifact, model or note action',async t=>{
  const {requests,state,run,calls}=await fixture(t);
- for(const jobs of [[row(),row()], [row(),row(2,{pipeline:{id:10,sha}})], [row(),row(2,{pipeline:{id:9,sha:other}})], [row(),row(2,{commit:{id:other}})], [row(),row(2,{pipeline:undefined})], [row(),row(2,{commit:undefined,pipeline:{id:9}})], [row(),row(2,{project_id:8})], [row(),row(2,{status:'success',pipeline:{id:10,sha}})], [row(),row('2e0')]]){
+ for(const jobs of [[row(),row()], [row(),row(2,{pipeline:{id:10,sha}})], [row(),row(2,{pipeline:{id:9,sha:other}})], [row(),row(2,{commit:{id:other}})], [row(),row(2,{pipeline:undefined})], [row(),row(2,{commit:undefined,pipeline:{id:9}})], [row(),row(2,{project_id:8})], [row(),row(2,{status:'success',pipeline:{id:10,sha}})], [row(),row('2e0')],[row(),row([2])]]){
   state.jobs=jobs;requests.length=0;
   await assert.rejects(run({publish:true,artifacts:[{kind:'junit',path:'report.xml'}]}),{code:'EGITLABIDENTITY'});
   assert.deepEqual(requests,[['GET','/api/v4/projects/7/pipelines/9'],['GET','/api/v4/projects/7/pipelines/9/jobs']]);

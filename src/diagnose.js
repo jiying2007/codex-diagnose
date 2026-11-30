@@ -19,7 +19,8 @@ function deterministicDiagnosis(prior,evidence){const classification=prior.class
 // artifact is read. A failed zero-model predicate is not permission to send
 // contradictory provider metadata to the semantic diagnosis path.
 function positiveId(value){
- const raw=String(value??'');
+ if(typeof value!=='number'&&typeof value!=='string')return 0;
+ const raw=String(value);
  const id=Number(raw);
  return /^[1-9][0-9]*$/.test(raw)&&Number.isSafeInteger(id)?id:0;
 }
