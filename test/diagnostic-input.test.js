@@ -15,7 +15,7 @@ test('all outbound and persisted diagnostic text uses the shared scrubber', asyn
   let prompt = '';
   const client = {
     getPipeline: async () => ({ id: 9, sha: 'a'.repeat(40) }),
-    listPipelineJobs: async () => ({ complete: true, items: [{ id: 1, name: labeled, stage: `token=${secret}`, status: 'failed' }] }),
+    listPipelineJobs: async () => ({ complete: true, items: [{ id: 1, name: labeled, stage: `token=${secret}`, status: 'failed', pipeline: {id:9,sha:'a'.repeat(40)} }] }),
     getTrace: async () => `main.c:2: error: failed\n${labeled}`,
     getArtifactText: async () => JSON.stringify({ message: labeled, token: secret }),
     changedPaths: async () => [`src/token=${secret}`, 'src/中文.c']

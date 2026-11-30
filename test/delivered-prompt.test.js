@@ -27,7 +27,7 @@ test('the production Codex adapter delivers exactly the manifest-bound prompt in
   isolated._compile(fs.readFileSync(filename, 'utf8'), filename);
   const client = {
     getPipeline: async () => ({ id: 9, sha: 'a'.repeat(40) }),
-    listPipelineJobs: async () => ({ complete: true, items: [{ id: 1, name: 'compile', stage: 'build', status: 'failed' }] }),
+    listPipelineJobs: async () => ({ complete: true, items: [{ id: 1, name: 'compile', stage: 'build', status: 'failed', pipeline: {id:9,sha:'a'.repeat(40)} }] }),
     getTrace: async () => 'main.c:2: error: undeclared symbol',
     getArtifactText: async () => '中文'.repeat(60000),
     changedPaths: async () => Array.from({ length: 205 }, (_, i) => `src/${i}.c`)
