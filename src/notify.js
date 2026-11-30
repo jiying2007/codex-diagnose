@@ -1,13 +1,23 @@
 'use strict';
 
 const { formatDisplayTime } = require('./codex-safe-core/display-time');
+const { readBoundedResponse } = require('./gitlab');
 
 const HOSTS=Object.freeze({feishu:new Set(['open.feishu.cn']),wecom:new Set(['qyapi.weixin.qq.com'])});
 const MAX_NOTIFY_RESPONSE_BYTES=64*1024;
 function resolveWebhook(provider,envName,env=process.env){if(!HOSTS[provider])throw Object.assign(new Error('Unsupported notification provider'),{code:'ENOTIFYCONFIG'});const raw=String(env?.[envName]||'').trim();if(!raw)throw Object.assign(new Error(`Notification webhook environment variable ${envName} is missing`),{code:'ENOTIFYCONFIG'});let url;try{url=new URL(raw);}catch{throw Object.assign(new Error('Notification webhook is not a URL'),{code:'ENOTIFYCONFIG'});}if(url.protocol!=='https:'||url.username||url.password||!HOSTS[provider].has(url.hostname))throw Object.assign(new Error('Notification webhook host/protocol is not allowed'),{code:'ENOTIFYCONFIG'});return url.toString();}
 function compactText(diagnosis,evidence,receipt={}){const job=evidence?.subject?.jobName||`job ${evidence?.subject?.jobId||''}`,time=typeof receipt?.createdAt==='string'?formatDisplayTime(receipt.createdAt):'';return [`Codex Diagnose Safe: ${diagnosis.classification}`,time?`Diagnosis time: ${time}`:'',job,diagnosis.rootCause,`Confidence: ${Math.round(diagnosis.confidence*100)}%`,`Retry: ${diagnosis.retryRecommended?'yes':'no'}`].filter(Boolean).join('\n').slice(0,3500);}
-function notifySizeError(){return Object.assign(new Error(`Notification response exceeds ${MAX_NOTIFY_RESPONSE_BYTES} bytes`),{code:'ENOTIFYPROTOCOL'});}
-async function readNotifyResponse(response){const declared=Number(response.headers?.get?.('content-length')||0);if(Number.isFinite(declared)&&declared>MAX_NOTIFY_RESPONSE_BYTES)throw notifySizeError();if(response.body?.getReader){const reader=response.body.getReader(),chunks=[];let total=0;try{while(true){const{done,value}=await reader.read();if(done)break;const chunk=Buffer.from(value);total+=chunk.length;if(total>MAX_NOTIFY_RESPONSE_BYTES){try{await reader.cancel();}catch{}throw notifySizeError();}chunks.push(chunk);}}finally{try{reader.releaseLock();}catch{}}return Buffer.concat(chunks,total).toString('utf8');}const text=await response.text();if(Buffer.byteLength(text,'utf8')>MAX_NOTIFY_RESPONSE_BYTES)throw notifySizeError();return text;}
+function notifySizeError(){return Object.assign(new Error(`Notification response exceeds ${MAX_NOTIFYasync function readNotifyResponse(response){
+  try{
+    const bytes=await readBoundedResponse(response,MAX_NOTIFY_RESPONSE_BYTES);
+    return bytes.toString('utf8');
+  }catch(error){
+    if(error?.code==='EGITLABSIZE')throw notifySizeError();
+    // Never fall back to response.text(): a non-streaming transport is not
+    // evidence that the response fits the notification byte budget.
+    throw Object.assign(new Error('Notification response could not be read'),{code:'ENOTIFYPROTOCOL'});
+  }
+}
 function requireNotificationAcknowledgment(provider, text) {
   let body;
   try { body = JSON.parse(text); }
