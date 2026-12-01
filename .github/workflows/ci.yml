@@ -10,92 +10,29 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        node: ['22.22.2','24.19.0']
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+  retirement:
+    name: CI Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          submodules: recursive
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run ci
-
-  security:
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-    uses: ./.github/workflows/security.yml
-
-  dependency-review:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          submodules: recursive
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: 22.22.2
-      - id: graph
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify final retirement tree and historical anchors
         shell: bash
         run: |
-          if gh api "repos/${GITHUB_REPOSITORY}/dependency-graph/sbom" >/dev/null 2>&1; then echo 'enabled=true' >> "$GITHUB_OUTPUT"; else echo 'enabled=false' >> "$GITHUB_OUTPUT"; fi
-      - if: steps.graph.outputs.enabled == 'true'
-        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48
-        with:
-          fail-on-severity: high
-          deny-licenses: GPL-2.0, GPL-3.0, AGPL-3.0
-      - if: steps.graph.outputs.enabled != 'true'
-        shell: bash
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm audit --audit-level=high --omit=dev
-          node src/codex-safe-core/scripts/verify-package-licenses.js .
-
-  family-release-guard:
-    if: github.event_name == 'pull_request'
-    uses: jiying2007/codex-safe-core/.github/workflows/family-release-guard.yml@d5912e79a972406125d5f8b7196b2f25bcfca4b4
-    secrets:
-      CODEX_SAFE_FAMILY_READ_TOKEN: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
-    with:
-      product: codex-diagnose
-      expected_core_sha: d5912e79a972406125d5f8b7196b2f25bcfca4b4
-
-  ci-gate:
-    name: CI Gate
-    if: ${{ always() }}
-    needs: [test, security, dependency-review, family-release-guard]
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Require every applicable CI dependency to succeed
-        env:
-          NEEDS_JSON: ${{ toJSON(needs) }}
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          node - <<'NODE'
-          const needs=JSON.parse(process.env.NEEDS_JSON);
-          const prOnly=new Set(['dependency-review','family-release-guard']);
-          const failed=Object.entries(needs).filter(([name,value]) => {
-            if (value.result === 'success') return false;
-            return !(process.env.EVENT_NAME !== 'pull_request' && prOnly.has(name) && value.result === 'skipped');
-          });
-          if(failed.length){
-            console.error('CI Gate blocked:',failed.map(([k,v])=>k+'='+v.result).join(', '));
-            process.exit(1);
-          }
-          NODE
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          import subprocess
+          expected = {b".github/workflows/ci.yml", b"LICENSE", b"README.md"}
+          raw = subprocess.check_output(["git", "ls-files", "-z"])
+          actual = set(raw.rstrip(b"\0").split(b"\0"))
+          if actual != expected:
+              raise SystemExit("Retired tree contains product files: " + repr(sorted(actual ^ expected)))
+          readme = pathlib.Path("README.md").read_text(encoding="utf-8")
+          for anchor in ("6a15b7603f029ff1e2cb4667ee83ae6f05fa549b", "v1.5.16", "gitlab.pipeline.failed"):
+              if anchor not in readme:
+                  raise SystemExit("Missing historical or replacement anchor: " + anchor)
+          print("RETIRED TREE PASS — no CLI, model runtime, notification or release workflow")
+          PY
